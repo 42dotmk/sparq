@@ -9,11 +9,14 @@
 
 ### Documentation
 
-Documentation for the framework can be found in [it's own wiki](https://github.com/42dotmk/sparq/wiki)
+- [Getting started](Documentation/GettingStarted.md): from an empty computer to a blinking LED, on the PC, with ESP-IDF or with Zephyr.
+- [How sparq is built](Documentation/Architecture.md): the layers, the design rules and the folders.
+
+More documentation can be found in [its own wiki](https://github.com/42dotmk/sparq/wiki).
 
 ### Contribution
 
-Here's our [Contribution](CONTRIBUTION.md)
+Here's our [Contribution](CONTRIBUTING.md)
 PR's are welcome, but participating in our live meetings is preferred.
 
 It's where we discuss and decide on the architecture, the implementations, share knowledge and most importantly have fun.

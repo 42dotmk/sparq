@@ -1,0 +1,15 @@
+name: Lint
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  format:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: pipx install clang-format==19.1.7
+      - run: git ls-files '*.hpp' '*.cpp' | xargs clang-format --dry-run --Werror

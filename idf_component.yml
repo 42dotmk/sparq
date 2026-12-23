@@ -1,0 +1,14 @@
+version: "0.2.0"
+description: "base42's modern C++ embedded framework"
+url: "https://github.com/42dotmk/sparq"
+license: "MIT"
+
+dependencies:
+  idf: ">=5.5"
+
+files:
+  exclude:
+    - "Documentation/**/*"
+    - "Examples/**/*"
+    - "Testing/**/*"
+    - "zephyr/**/*"

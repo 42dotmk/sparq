@@ -1,0 +1,12 @@
+# Runs the same clang-format check as .github/workflows/lint.yml before each commit.
+# Enable the hook once with: pre-commit install
+repos:
+  - repo: https://github.com/pre-commit/mirrors-clang-format
+    rev: v19.1.7
+    hooks:
+      - id: clang-format
+        name: Check C++ formatting
+        entry: clang-format
+        args: [--dry-run, --Werror]
+        types_or: [c++]
+        files: '\.(hpp|cpp)$'

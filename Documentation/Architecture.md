@@ -1,98 +1,119 @@
+# How sparq is built
 
-# sparq, an architecture overview
+This page explains how sparq is organized and why. You do not need to know any embedded framework to follow it.
+If you want to blink an LED first, read [Getting started](GettingStarted.md) and come back later.
 
-This document explains the internal layering of `sparq`, how it is intended to be consumed by downstream projects and recommended workflows for working with both host builds (via `vcpkg`) and ESP32 firmware builds (via ESP-IDF Component Manager). It contains a short guide for beginners and deeper notes for senior engineers.
+## The big picture
 
-## High-level goals
-- Provide a small, well-scoped C++ framework for embedded projects (drones, robotics, IoT).
-- Keep MCU-specific code separated from framework logic so host-side simulation and unit tests are easy.
-- Let each build system do what it does best: `vcpkg` for host/package management; ESP-IDF for ESP32 firmware builds.
+A program that uses sparq, such as the drone [storm-wing](https://github.com/42dotmk/storm-wing), sits on top.
+It decides *what* the hardware should do. sparq sits below it and knows *how* to do it on each chip.
 
-## Layering
+```text
+ your program   for example storm-wing: flight control, safety, which pin is which
+     │ uses
+ ┌───▼────────────────────────────── sparq ─────────────────────────────────┐
+ │ Drivers                          sensors, radios, motors (portable)       │
+ │     │ uses                                                                │
+ │ HardwareAbstractionLayer         interfaces, such as IMotor               │
+ │     ▲ implemented by                                                      │
+ │ PlatformAbstractionLayer         hardware code: EspIdf, Zephyr, Host (PC) │
+ │                                                                           │
+ │ OperatingSystemAbstractionLayer  threads, timers, logging                 │
+ │ Common                           Result, ErrorCode, Vector3               │
+ └───────────────────────────────────────────────────────────────────────────┘
+```
 
-The repository is intentionally small and focused. The following layers are the canonical structure and the ones you should treat as public API surfaces when consuming `sparq`.
+Read the picture from the middle:
 
-- `Common/`
-  - Pure header-only utilities, types, common definitions and small helpers used across layers.
-  - Must be portable and not depend on target-specific APIs.
+- **HardwareAbstractionLayer** describes what a piece of hardware can do, without saying which chip it is on.
+  `IDigitalOutputPin` says "this pin can be switched on and off". Nothing more.
+- **PlatformAbstractionLayer** contains one real implementation of each interface for each platform. The
+  ESP-IDF `DigitalOutputPin` calls Espressif's functions, the Zephyr one calls Zephyr's functions, and the
+  `Host` one only remembers its state, so that tests can run on a PC.
+- **Drivers** build on the interfaces. A motion sensor driver needs "a chip with registers", not "I2C on an
+  ESP32", so the same driver works on every chip and can be tested on a PC.
+- **OperatingSystemAbstractionLayer** gives threads, timers, a mutex and logging. Each operating system
+  (FreeRTOS in ESP-IDF, Zephyr, and the PC) has its own backend.
+- **Common** holds small types that everything uses, such as `Result` and `ErrorCode`.
 
-- `HardwareAbstractionLayer/` (`HAL`)
-  - The framework-facing contracts: abstract interfaces describing hardware features the application needs (e.g., `IMotorController`, `IImu`, `IBatteryMonitor`).
-  - HAL must be header-only / interface-only so host code can mock or implement it.
+## Seven design rules
 
-- `PlatformAbstractionLayer/` (`PAL`)
-  - MCU-specific implementations of HAL contracts. For example `PlatformAbstractionLayer/Esp32` contains implementations that use ESP-IDF drivers and FreeRTOS primitives.
-  - PAL is the place to put concrete peripheral integrations, DMA/PWM drivers and board-specific configuration.
+1. **sparq is one library.** CMake knows it as `sparq::sparq`, ESP-IDF as one component and Zephyr as one
+   module. All three read the same list of source files, `cmake/SparqSources.cmake`, so a new file is added in
+   one place only.
+2. **Every file has one obvious home.** Interfaces go in `HardwareAbstractionLayer`, code that includes an SDK
+   header goes in `PlatformAbstractionLayer` (or in `OperatingSystemAbstractionLayer/Backend` for threads and
+   logging), and everything else goes in `Drivers`.
+3. **The board initializes, everyone else just uses.** Only the concrete hardware classes have
+   `initialize()`, and only the code that sets up the board calls it. Interfaces have no `initialize()`, so
+   whoever receives an interface can use it straight away.
+4. **What cannot fail returns nothing.** Once a pin is initialized, switching it always works, so
+   `setLogicalState` returns `void`. Talking to another chip can always fail, so those functions return
+   `Result`.
+5. **Firmware uses no heap, no exceptions and no RTTI.** Objects that live as long as the program are
+   `static`. Interfaces have a protected destructor, because a public virtual destructor would pull `malloc`
+   and `free` into the firmware.
+6. **Logic knows nothing about hardware or threads.** A flight controller turns inputs into outputs, and that
+   is all. That is why it can be tested on a PC.
+7. **No `#if` to choose a platform.** The build system picks the right folder instead.
 
-Notes:
-- Keep `HAL` and `Common` fully platform-agnostic. This makes them safe to publish via `vcpkg` as the canonical shared component.
-- Keep `PAL` out of `vcpkg` builds (it is only compiled when an ESP-IDF build is running and should be fetched by ESP-IDF's component manager for firmware builds).
-- If you later add another RTOS or a host runtime, reintroduce a small OS abstraction layer with one stable interface.
-- If drivers become reusable across MCUs and OSes, they can be introduced as a top-level directory `Drivers/`, otherwise keep them inside PAL implementations.
+## Errors
 
-## How downstream users should consume `sparq`
+A function that can fail returns `sparq::Result<Value>`. It is the standard `std::expected<Value, ErrorCode>`
+under a shorter name: it holds either the value or the reason for the failure.
 
-Two distinct workflows are supported intentionally:
+```cpp
+sparq::Result<int> const voltage = this->pin.readVoltageInMillivolts();
+if (!voltage)
+{
+    return std::unexpected{ voltage.error() };   // pass the reason on
+}
+useVoltage(*voltage);
+```
 
-1. Host / Simulation / Unit Tests (developer machine)
+## Threads and logging
 
-   - Use `vcpkg` to install `sparq` from our registry (`base42-vcpkg-registry`).
-   - `vcpkg` builds the portable parts (`Common`, `HardwareAbstractionLayer`) as libraries or header-only packages the host can link against.
-   - This workflow enables fast iteration, CI unit tests and desktop simulation without requiring ESP32 toolchains.
+Use sparq's `Thread`, `PeriodicTimer`, `MonotonicClock`, `sleepFor`, `Mutex` and `LatestValue` instead of
+`std::thread` and `std::mutex`, which Zephyr does not support. Pass data between threads with `LatestValue`.
 
-2. ESP32 / Target Firmware (flashed to hardware)
+Log with `SPARQ_LOG_ERROR`, `SPARQ_LOG_WARNING`, `SPARQ_LOG_INFO` and `SPARQ_LOG_DEBUG`, which take printf-style
+text and use the logger that each SDK already has. Do not use `<iostream>`, `<format>` or `<print>` in
+firmware: they need far more flash than a small chip has.
 
-   - Use ESP-IDF's *Component Manager* to fetch `sparq` as a component and build it together with the app via `idf.py build`.
-   - ESP-IDF expects `idf_component_register()` style components and compiles them with the exact ESP32 cross-toolchain and build flags. This guarantees correct linking, partition tables and Kconfig integration.
-   - Do not attempt to use `vcpkg` to cross-compile ESP-IDF components for target firmware builds, the tooling philosophies differ and it leads to fragile builds.
+## Folders
 
-   Example `idf_component.yml` entry in your app to consume only the ESP32 component subtree:
+```text
+sparq/
+├── Common/
+├── HardwareAbstractionLayer/
+├── OperatingSystemAbstractionLayer/
+│   └── Backend/                           Host, FreeRtos and Zephyr
+├── PlatformAbstractionLayer/              EspIdf, Zephyr and Host
+├── Drivers/                               added when the first driver arrives
+├── Examples/                              one small program per feature
+├── Testing/                               Tests/ for the PC, OnChip/ for a chip
+├── Documentation/
+├── cmake/SparqSources.cmake               the list of source files
+├── CMakeLists.txt, CMakePresets.json, vcpkg.json     for the PC and vcpkg
+├── idf_component.yml                                 for ESP-IDF
+└── zephyr/                                           for Zephyr
+```
 
-   ```yaml
-   dependencies:
-     sparq:
-       git: https://github.com/42dotmk/sparq.git
-       path: PlatformAbstractionLayer/Esp32
-   ```
+Every include still starts with `sparq/`, for example `#include <sparq/Common/Result.hpp>`, and the installed
+headers live under `include/sparq/...`. The build system creates that `sparq/` include prefix in the build
+directory, so the source tree itself does not need a second `sparq/` folder. That way a file called
+`Common/Types.hpp` in another library can never be confused with sparq's.
 
-   Then in the app repository:
+## One library, three build systems
 
-   ```bash
-   > idf.py set-target esp32
-   > idf.py build
-   > idf.py flash
-   ```
+| Build system | Files in sparq | How a program adds sparq |
+| --- | --- | --- |
+| PC, through vcpkg | `CMakeLists.txt`, `vcpkg.json` | `"sparq"` in `vcpkg.json`, then `find_package(sparq CONFIG REQUIRED)` |
+| ESP-IDF | `CMakeLists.txt` (first lines), `idf_component.yml` | a Git address and a version in `idf_component.yml` |
+| Zephyr | the `zephyr/` folder | a project entry in `west.yml` |
 
-## Packaging and the base42 `vcpkg` registry
+[Getting started](GettingStarted.md) shows each of them step by step.
 
-- Publish only the portable framework surfaces to `vcpkg` (`Common`, `HardwareAbstractionLayer`). The root package `sparq` in the registry should not include ESP32 PAL sources in its `vcpkg` build. The `PlatformAbstractionLayer/Esp32` directory is consumed only by ESP-IDF Component Manager.
-- This repository already includes a `vcpkg.json` at the root that enumerates the package metadata. Keep that manifest minimal and portable.
-- `base42-vcpkg-registry` contains a `ports/sparq/portfile.cmake` that clones `sparq` and runs `vcpkg_cmake_configure()` for the portable parts. That port must not pass ESP-specific flags.
-
-## Beginner checklist
-
-1. For desktop test builds:
-   - Install `vcpkg`, set it up as a CMake toolchain.
-   - Run `vcpkg install sparq` (using `base42-vcpkg-registry`).
-   - `find_package(sparq CONFIG REQUIRED)` and link `sparq` to your app.
-
-2. For flashing to ESP32:
-   - Add `idf_component.yml` to your app pointing to `sparq` `PlatformAbstractionLayer/Esp32`.
-   - Run `idf.py build` / `idf.py flash`.
-
-## Senior notes / rationale (for maintainers)
-
-- Separating portable API and platform implementation reduces CI complexity. `vcpkg` remains the single source of truth for host consumers and CI, while ESP-IDF remains the single source of truth for target firmware builds.
-- Avoid trying to jam ESP-IDF into `vcpkg` or vice versa. Differences in toolchains, Kconfig, and component discovery make cross-compilation brittle.
-- If you ever need to support multiple RTOSes or host runtimes (POSIX threads, Windows threads), reintroduce a thin OS abstraction. Keep it minimal: only the APIs you actually need (timers, threads, mutexes). Prioritize adapters over large virtual machine layers.
-- Keep driver code inside PAL until you identify code that is truly shared across unrelated MCUs, then move it to a `Drivers/` layer with stable public API.
-
-## FAQ
-
-- Q: Can I install `sparq` with `vcpkg` and also use ESP-IDF?
-
-> A: Yes, use `vcpkg` for host builds and ESP-IDF Component Manager for target firmware. They serve different purposes and can coexist.
-
-- Q: Should `PlatformAbstractionLayer/Esp32` be part of the `vcpkg` port?
-
-> A: No. Keep it out of `vcpkg` so the port remains portable and small. ESP-IDF will fetch the ESP32 component independently.
+**Why not use vcpkg for firmware too?** A vcpkg package is compiled once, for one known compiler. Firmware
+cannot work that way: the chip, the board and its settings decide how each file is compiled. vcpkg would also
+need a package for every vendor's SDK, while Zephyr already supports all of them.

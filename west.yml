@@ -1,0 +1,20 @@
+# Tells the GitHub check which Zephyr version to download. Programs that use sparq have their own west.yml.
+manifest:
+  remotes:
+    - name: zephyrproject-rtos
+      url-base: https://github.com/zephyrproject-rtos
+  projects:
+    - name: zephyr
+      remote: zephyrproject-rtos
+      revision: v4.5.0
+      import:
+        path-prefix: deps
+        name-allowlist:
+          - cmsis
+          - cmsis_6
+          - hal_espressif
+          - hal_nordic
+          - hal_stm32
+          - hal_nxp
+  self:
+    path: sparq
