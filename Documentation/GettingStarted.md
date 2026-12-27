@@ -30,12 +30,14 @@ that remember their state, so tests can check what the firmware would do.
 
 1. Install a C++ compiler that supports C++23:
    - Windows: [Visual Studio 2022 or newer](https://visualstudio.microsoft.com/), with the workload
-     "Desktop development with C++".
+     "Desktop development with C++". It includes Ninja.
    - Linux: GCC 14 or newer, for example `sudo apt install g++-14`.
-2. Install [CMake](https://cmake.org/download/) 3.25 or newer, and [Ninja](https://ninja-build.org/) on Linux.
+2. Install [CMake](https://cmake.org/download/) 3.25 or newer. On Linux, also install
+   [Ninja](https://ninja-build.org/).
 3. Install [vcpkg](https://learn.microsoft.com/vcpkg/get_started/get-started), and set the environment variable
    `VCPKG_ROOT` to its folder. vcpkg downloads GoogleTest for the tests.
-4. Build and run the tests in the sparq folder:
+4. Build and run the tests in the sparq folder. On Windows, use "Developer PowerShell for VS" from the Start menu,
+   because Ninja finds the Visual Studio compiler only there:
 
    ```powershell
    cmake --preset dev

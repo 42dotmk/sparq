@@ -4,6 +4,7 @@
     {
       "name": "base",
       "hidden": true,
+      "generator": "Ninja Multi-Config",
       "binaryDir": "${sourceDir}/build/${presetName}",
       "toolchainFile": "$env{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
       "cacheVariables": {
@@ -20,7 +21,6 @@
       "name": "ci-build-linux",
       "inherits": "base",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_COMPILE_WARNING_AS_ERROR": "ON"
       }
     },
@@ -28,6 +28,10 @@
       "name": "ci-build-windows",
       "inherits": "base",
       "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "g++",
+        "CMAKE_EXE_LINKER_FLAGS": "-static",
+        "VCPKG_HOST_TRIPLET": "x64-mingw-static",
+        "VCPKG_TARGET_TRIPLET": "x64-mingw-static",
         "CMAKE_COMPILE_WARNING_AS_ERROR": "ON"
       }
     }
@@ -40,7 +44,8 @@
     },
     {
       "name": "ci-build-linux",
-      "configurePreset": "ci-build-linux"
+      "configurePreset": "ci-build-linux",
+      "configuration": "Release"
     },
     {
       "name": "ci-build-windows",
@@ -60,6 +65,7 @@
     {
       "name": "ci-build-linux",
       "configurePreset": "ci-build-linux",
+      "configuration": "Release",
       "output": {
         "outputOnFailure": true
       }
