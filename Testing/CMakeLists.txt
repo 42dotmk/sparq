@@ -11,6 +11,8 @@ foreach(HEADER IN LISTS SPARQ_PUBLIC_HEADERS)
 endforeach()
 
 add_executable(sparq-tests
+    Tests/ByteBufferTests.cpp
+    Tests/PwmOutputTests.cpp
     Tests/ResultTests.cpp
     ${SPARQ_HEADER_CHECKS}
 )

@@ -4,11 +4,22 @@ get_filename_component(SPARQ_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
 # Public headers installed with the library, relative to the repository root.
 set(SPARQ_PUBLIC_HEADERS
+    Common/ByteBuffer.hpp
     Common/ErrorCode.hpp
     Common/NonCopyable.hpp
     Common/Result.hpp
     Common/Types.hpp
     Common/Vector3.hpp
+    HardwareAbstractionLayer/IAnalogInputPin.hpp
+    HardwareAbstractionLayer/IDigitalInputPin.hpp
+    HardwareAbstractionLayer/IDigitalOutputPin.hpp
+    HardwareAbstractionLayer/IInertialSensor.hpp
+    HardwareAbstractionLayer/IMotor.hpp
+    HardwareAbstractionLayer/INonVolatileStorage.hpp
+    HardwareAbstractionLayer/IPwmOutput.hpp
+    HardwareAbstractionLayer/IRegisterDevice.hpp
+    HardwareAbstractionLayer/ISerialPort.hpp
+    HardwareAbstractionLayer/IWatchdog.hpp
 )
 
 # Headers used by platform backends and by the build-tree include namespace.
@@ -30,4 +41,7 @@ endforeach()
 # Compiled on every platform.
 set(SPARQ_PORTABLE_SOURCES
     ${SPARQ_ROOT}/Common/ErrorCode.cpp
+    ${SPARQ_ROOT}/HardwareAbstractionLayer/IDigitalOutputPin.cpp
+    ${SPARQ_ROOT}/HardwareAbstractionLayer/IMotor.cpp
+    ${SPARQ_ROOT}/HardwareAbstractionLayer/IPwmOutput.cpp
 )
