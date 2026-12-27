@@ -1,18 +1,25 @@
+///
+/// @file Types.hpp
+/// @brief Basic electrical and logical state types shared by pins and drivers.
+///
 
 #pragma once
 
-namespace sparqCommon
+#include <cstdint>
+
+namespace sparq
 {
-    enum class UserDefinedElectricalState
+    /// @brief What a pin means to the program: an LED that is on is Active, whatever voltage that takes.
+    enum class LogicalState : std::uint8_t
     {
-        ActiveLow = 0,
-        ActiveHigh = 1,
+        Inactive,   ///< The connected part is off from the program's point of view.
+        Active,     ///< The connected part is on from the program's point of view.
     };
 
-    enum class RawElectricalState
+    /// @brief The voltage on a pin: Low is close to 0 V, High is close to the supply voltage.
+    enum class ElectricalLevel : std::uint8_t
     {
-        LOW = 0,
-        HIGH = 1,
-        UNDEFINED = 2,
+        Low,    ///< A voltage close to 0 V.
+        High,   ///< A voltage close to the supply voltage.
     };
 }

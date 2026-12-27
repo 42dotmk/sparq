@@ -1,6 +1,16 @@
 {
-    "name": "sparq",
-    "version": "0.1.0",
-    "description": "base42's embedded framework",
-    "dependencies": []
+  "name": "sparq",
+  "version-semver": "0.2.0",
+  "description": "base42's modern C++ embedded framework",
+  "homepage": "https://github.com/42dotmk/sparq",
+  "license": "MIT",
+  "dependencies": [],
+  "features": {
+    "tests": {
+      "description": "Build the unit tests",
+      "dependencies": [
+        "gtest"
+      ]
+    }
+  }
 }

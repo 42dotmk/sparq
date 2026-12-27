@@ -16,6 +16,7 @@ All types of contributions are encouraged and valued. See the [Table of Contents
   - [I Want To Contribute](#i-want-to-contribute)
   - [Reporting Bugs](#reporting-bugs)
   - [Suggesting Enhancements](#suggesting-enhancements)
+- [Writing firmware](#writing-firmware)
 - [Styleguides](#styleguides)
   - [Commit Messages](#commit-messages)
 - [Join The Project Team](#join-the-project-team)
@@ -102,6 +103,32 @@ Enhancement suggestions are tracked as [GitHub issues](https://github.com/42dotm
 - **Describe the current behavior** and **explain which behavior you expected to see instead** and why. At this point you can also tell which alternatives do not work for you.
 - You may want to **include screenshots or screen recordings** which help you demonstrate the steps or point out the part which the suggestion is related to. You can use [LICEcap](https://www.cockos.com/licecap/) to record GIFs on macOS and Windows, and the built-in [screen recorder in GNOME](https://help.gnome.org/users/gnome-help/stable/screen-shot-record.html.en) or [SimpleScreenRecorder](https://github.com/MaartenBaert/ssr) on Linux.
 - **Explain why this enhancement would be useful** to most sparq users. You may also want to point out the other projects that solved it better and which could serve as inspiration.
+
+## Writing firmware
+
+sparq runs on small chips, so its code follows seven rules. [How sparq is built](Documentation/Architecture.md)
+explains them in more detail.
+
+1. **sparq is one library.** Add every new source file to `cmake/SparqSources.cmake`, which the PC, ESP-IDF
+   and Zephyr builds all read. Never list it anywhere else.
+2. **Every file has one obvious home.** Interfaces go in `HardwareAbstractionLayer`. A file that includes
+   an SDK header goes in `PlatformAbstractionLayer` (or in `OperatingSystemAbstractionLayer/Backend`
+   for threads and logging). Everything else goes in `Drivers`.
+3. **The board initializes, everyone else just uses.** Only concrete hardware classes have `initialize()`, and
+   only board code calls it. Interfaces never have `initialize()`.
+4. **What cannot fail returns nothing.** Once a pin is initialized, setting it returns `void`. Anything that
+   talks to another chip returns `sparq::Result`.
+5. **No heap, no exceptions and no RTTI in firmware.** Long-lived objects are `static`. Interfaces have a
+   protected destructor.
+6. **Logic knows nothing about hardware or threads.** Code that decides something takes inputs and returns
+   outputs, so that it can be tested on a PC.
+7. **No `#if` to choose a platform.** The build picks the folder instead.
+
+Before you open a pull request, build and run the tests on the PC (see
+[Getting started](Documentation/GettingStarted.md)), and check the formatting with `clang-format` 19:
+`clang-format --dry-run --Werror <file>`. You can also install the [pre-commit](https://pre-commit.com/)
+hook once with `pre-commit install`; it runs the same formatting check on staged `.hpp` and `.cpp` files
+before each commit. GitHub runs the same checks, and also builds the firmware examples.
 
 ## Styleguides
 ### Commit Messages
